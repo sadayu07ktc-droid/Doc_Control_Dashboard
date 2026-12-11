@@ -2680,7 +2680,18 @@
     document.getElementById('payBg').classList.add('open');
     document.documentElement.classList.add('payopen');
     document.getElementById('payImpBtn').hidden = !IS_DEV;
-    if(PAY) drawPay(); else loadPay();
+    /* ดึงใหม่ทุกครั้งที่เปิด — เดิมใช้ชุดที่โหลดไว้ตอนเปิดเว็บ บิลที่เข้ามาทีหลังเลยไม่ขึ้น (จอ 9219 หายจากรายงาน 11 ธ.ค. 69) */
+    if(PAY){ drawPay(); loadPay(true); } else loadPay();
+  }
+  /** ก่อนออกรายงาน: ดึงข้อมูลล่าสุดก่อนเสมอ ดึงไม่ได้ = ไม่ออก (กันเอกสารเบิกตกบิล) */
+  let PAY_FR = false;
+  async function payFresh(){
+    if(PAY_FR) return false;
+    PAY_FR = true; document.getElementById('paySub').textContent = 'กำลังดึงข้อมูลล่าสุด…';
+    let ok = false;
+    try { ok = await loadPay(true); } finally { PAY_FR = false; }
+    if(!ok) Swal.fire({ title:'ดึงข้อมูลล่าสุดไม่ได้', text:'ยังไม่ออกรายงาน เพราะรายการอาจไม่ครบ ลองใหม่อีกครั้ง', icon:'warning', confirmButtonColor:'#6200EA' });
+    return ok;
   }
   function closePay(){
     document.getElementById('payBg').classList.remove('open');
@@ -2710,9 +2721,11 @@
       payBadge();
       drawPay();
       bd.scrollTop = top; bd.scrollLeft = left;
+      return true;
     } catch(e){
       bd.innerHTML = '<div class="pay-empty">โหลดข้อมูลไม่สำเร็จ<br><small>' + esc(e.message || e) + '</small><br><br>'
         + '<button class="pchip on" onclick="loadPay()">ลองใหม่</button></div>';
+      return false;
     }
   }
 
@@ -3097,7 +3110,7 @@
   function billMonth(c){ return String(c.bill_date || c.billed_at || '').slice(0, 7); }
   function billMonthLabel(ym){ return ym ? TH_M[+ym.slice(5, 7) - 1] + ' ' + (+ym.slice(0, 4) + 543) : '(ไม่ทราบเดือน)'; }
   async function payBillReport(){
-    if(!PAY) return;
+    if(!PAY || !(await payFresh())) return;
     const all = PAY.cells.filter(c => c.status === 'billed');
     if(!all.length){ Swal.fire({ title:'ไม่มีรายการวางบิลที่รอจ่าย', icon:'info', confirmButtonColor:'#6200EA' }); return; }
     const cos = Array.from(new Set(all.map(c => coName(c.insured)))).sort((a, b) => a.localeCompare(b, 'th'));
@@ -3243,8 +3256,8 @@
       R.q ? 'ค้นหา "' + PAY_F.q.trim().replace(/\s+/g, ' ').slice(0, 40) + '"' : ''].filter(Boolean).join(' · ');
   }
 
-  function payReport(){
-    if(!PAY) return;
+  async function payReport(){
+    if(!PAY || !(await payFresh())) return;
     RP = payRepDefault();
     RP_OPT.cos = Array.from(new Set(PAY.cells.map(c => coName(c.insured)))).sort((a, b) => a.localeCompare(b, 'th'));
     Swal.fire({ width:600, showConfirmButton:false, showCloseButton:true, customClass:{ popup:'rp-pop' },
